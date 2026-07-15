@@ -1,0 +1,25 @@
+{
+  "company_name": "Aurangabad CRM Solutions",
+  "product": "Cloud-based CRM software for small and medium businesses",
+  "pricing": {
+    "basic": "₹999/month - up to 5 users",
+    "pro": "₹2999/month - up to 20 users, includes automation",
+    "enterprise": "Custom pricing - unlimited users, dedicated support"
+  },
+  "key_features": [
+    "Lead tracking and pipeline management",
+    "WhatsApp and email integration",
+    "Sales automation and reminders",
+    "Real-time dashboards and reports"
+  ],
+  "faqs": [
+    {"q": "Is there a free trial?", "a": "Yes, 14-day free trial, no credit card required."},
+    {"q": "Can I cancel anytime?", "a": "Yes, monthly plans can be cancelled anytime, no lock-in."},
+    {"q": "Do you offer training?", "a": "Yes, free onboarding call and video tutorials included."}
+  ],
+  "common_objections": {
+    "too expensive": "Highlight ROI: saves 10+ hours/week on manual follow-ups, offer 14-day free trial.",
+    "already using another tool": "Ask what's missing in their current tool, offer free data migration.",
+    "need to think about it": "Offer to send a one-pager and schedule a follow-up call in 2-3 days."
+  }
+}
