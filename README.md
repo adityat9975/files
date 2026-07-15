@@ -1,4 +1,4 @@
-# 📞 AI Voice Sales Agent — Excel CRM
+# 📞 AI Voice(CHAT) Sales Agent — Excel CRM
 
 An AI-powered sales agent that conducts natural sales conversations, qualifies leads, books meetings, and automatically updates an Excel sheet as the CRM — with a Streamlit dashboard + chat-style call interface.
 
