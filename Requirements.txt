@@ -3,3 +3,8 @@ pandas
 openpyxl
 openai
 python-dotenv
+streamlit
+pandas
+openpyxl
+openai
+python-dotenv

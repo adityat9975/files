@@ -1,9 +1,3 @@
-"""
-Frontend for the AI Voice Sales Agent.
-Run: streamlit run app.py
-Tab 1 - Dashboard: live view of leads_crm.xlsx
-Tab 2 - Call Interface: chat-style simulated call with the AI agent
-"""
 import os
 import json
 import streamlit as st
@@ -15,6 +9,7 @@ from openai import OpenAI
 
 load_dotenv()
 
+# --- Configuration ---
 EXCEL_FILE = "leads_crm.xlsx"
 KB_FILE = "knowledge_base.json"
 PROMPT_FILE = "prompt_config.json"
@@ -22,16 +17,14 @@ MODEL = "llama-3.3-70b-versatile"
 
 st.set_page_config(page_title="AI Voice Sales Agent", layout="wide")
 
-
+# --- Helper Functions ---
 @st.cache_data(ttl=2)
 def load_leads_df():
     return pd.read_excel(EXCEL_FILE, sheet_name="Leads")
 
-
 def load_json(path):
     with open(path) as f:
         return json.load(f)
-
 
 def get_client():
     return OpenAI(
@@ -39,11 +32,9 @@ def get_client():
         base_url="https://api.groq.com/openai/v1"
     )
 
-
 def call_llm(client, messages):
     resp = client.chat.completions.create(model=MODEL, messages=messages, temperature=0.6)
     return resp.choices[0].message.content.strip()
-
 
 def update_excel_row(lead_id, result):
     wb = openpyxl.load_workbook(EXCEL_FILE)
@@ -60,103 +51,85 @@ def update_excel_row(lead_id, result):
     wb.save(EXCEL_FILE)
     st.cache_data.clear()
 
-
-st.title("📞 AI Voice Sales Agent — CRM")
+# --- Main Layout ---
+st.title("📞 AI Voice Sales Agent")
 
 with st.sidebar:
-    st.subheader("Setup")
-    api_key = st.text_input("GROQ API Key", type="password", value=st.session_state.get("GROQ_API_KEY", ""))
+    st.subheader("Configuration")
+    api_key = st.text_input("GROQ API Key", type="password", value=os.getenv("GROQ_API_KEY", ""))
     if api_key:
-        st.session_state["OPENAI_API_KEY"] = api_key
-        st.success("Key set for this session")
+        os.environ["GROQ_API_KEY"] = api_key
+        st.success("API Key Loaded")
 
-tab1, tab2 = st.tabs(["📊 Dashboard", "🎙️ Call Interface"])
+tab1, tab2 = st.tabs(["📊 CRM Dashboard", "🎙️ Call Interface"])
 
-# ---------------- TAB 1: DASHBOARD ----------------
+# --- TAB 1: DASHBOARD ---
 with tab1:
+    st.subheader("Lead Management View")
     df = load_leads_df()
+    
+    # Summary Metrics
     c1, c2, c3, c4 = st.columns(4)
     c1.metric("Total Leads", len(df))
     c2.metric("Pending", (df["Call Status"] == "Pending").sum())
     c3.metric("Completed", (df["Call Status"] == "Completed").sum())
     c4.metric("Qualified", (df["Lead Qualification"] == "Qualified").sum())
 
-    st.divider()
-    status_filter = st.multiselect("Filter by Call Status", options=df["Call Status"].dropna().unique().tolist())
-    filtered = df[df["Call Status"].isin(status_filter)] if status_filter else df
-    st.dataframe(filtered, use_container_width=True, hide_index=True)
+    st.write("---")
+    status_filter = st.multiselect("Filter by Status", options=df["Call Status"].dropna().unique().tolist())
+    filtered_df = df[df["Call Status"].isin(status_filter)] if status_filter else df
+    st.dataframe(filtered_df, use_container_width=True, hide_index=True)
 
-# ---------------- TAB 2: CALL INTERFACE ----------------
+# --- TAB 2: CALL INTERFACE ---
 with tab2:
+    st.subheader("Live Call Simulation")
     df = load_leads_df()
     pending = df[(df["Call Status"] == "Pending") & (df["Opted Out"].astype(str).str.lower() != "yes")]
 
     if pending.empty:
-        st.info("No pending leads to call.")
+        st.info("All leads have been contacted.")
     else:
-        lead_choice = st.selectbox("Select lead to call", pending["Name"] + " (" + pending["Lead ID"].astype(str) + ")")
+        lead_choice = st.selectbox("Select a lead to contact:", pending["Name"] + " (" + pending["Lead ID"].astype(str) + ")")
         lead_id = int(lead_choice.split("(")[-1].strip(")"))
         lead_row = pending[pending["Lead ID"] == lead_id].iloc[0]
 
-        if st.button("📞 Start Call", type="primary"):
-            client = get_client()
-            if not client:
-                st.error("Enter your OpenAI API key in the sidebar first.")
-            else:
-                kb = load_json("knowledge_base.json")
-                cfg = load_json("prompt_config.json")
-                system_prompt = cfg["system_prompt"].format(company_name=kb["company_name"])
-                system_prompt += f"\nKnowledge base: {json.dumps(kb)}"
-                system_prompt += f"\nQualifying questions to weave in naturally: {cfg['qualifying_questions']}"
-                opening = f"Hi {lead_row['Name']}, this is {cfg['agent_name']} calling from {kb['company_name']}. Do you have a quick minute?"
-                st.session_state["messages"] = [
-                    {"role": "system", "content": system_prompt},
-                    {"role": "assistant", "content": opening},
-                ]
-                st.session_state["active_lead_id"] = lead_id
-                st.session_state["call_ended"] = False
+        if st.button("Start New Call", type="primary"):
+            kb, cfg = load_json(KB_FILE), load_json(PROMPT_FILE)
+            system_prompt = f"{cfg['system_prompt'].format(company_name=kb['company_name'])}\nKnowledge base: {json.dumps(kb)}\nQualifying questions: {cfg['qualifying_questions']}"
+            opening = f"Hi {lead_row['Name']}, this is {cfg['agent_name']} from {kb['company_name']}. Do you have a moment?"
+            st.session_state["messages"] = [{"role": "system", "content": system_prompt}, {"role": "assistant", "content": opening}]
+            st.session_state["active_lead_id"] = lead_id
+            st.session_state["call_ended"] = False
 
         if "messages" in st.session_state and st.session_state.get("active_lead_id") == lead_id:
             for m in st.session_state["messages"][1:]:
-                role = "assistant" if m["role"] == "assistant" else "user"
-                with st.chat_message(role, avatar="🤖" if role == "assistant" else "🧑"):
+                with st.chat_message("assistant" if m["role"] == "assistant" else "user"):
                     st.write(m["content"])
 
-            def end_call_and_save():
-                cfg = load_json("prompt_config.json")
-                transcript = "\n".join(f"{m['role']}: {m['content']}" for m in st.session_state["messages"][1:])
-                extraction_prompt = cfg["closing_prompt"] + f"\n\nTranscript:\n{transcript}"
-                client = get_client()
-                raw = call_llm(client, [{"role": "user", "content": extraction_prompt}])
-                raw = raw.replace("```json", "").replace("```", "").strip()
-                try:
-                    result = json.loads(raw)
-                except json.JSONDecodeError:
-                    result = {"call_status": "Completed", "lead_qualification": "Unclear",
-                               "conversation_summary": raw[:200]}
-                update_excel_row(lead_id, result)
-                st.session_state["call_ended"] = True
-                st.session_state["last_result"] = result
-
             if not st.session_state.get("call_ended"):
-                user_msg = st.chat_input("Type customer reply...")
+                user_msg = st.chat_input("Type customer response...")
                 if user_msg:
                     st.session_state["messages"].append({"role": "user", "content": user_msg})
+                    client = get_client()
+                    reply = call_llm(client, st.session_state["messages"])
+                    st.session_state["messages"].append({"role": "assistant", "content": reply})
+                    st.rerun()
 
-                    if user_msg.strip().lower() in ["bye", "exit", "goodbye", "end call"]:
-                        st.session_state["messages"].append({"role": "assistant", "content": "Thank you for your time. Have a great day!"})
-                        end_call_and_save()
-                        st.rerun()
-                    else:
-                        client = get_client()
-                        reply = call_llm(client, st.session_state["messages"])
-                        st.session_state["messages"].append({"role": "assistant", "content": reply})
-                        st.rerun()
-
-                if st.button("🔚 End Call & Save to CRM"):
-                    end_call_and_save()
+                if st.button("End Call & Save Data"):
+                    # Extract and update
+                    transcript = "\n".join(f"{m['role']}: {m['content']}" for m in st.session_state["messages"][1:])
+                    extraction_prompt = load_json(PROMPT_FILE)["closing_prompt"] + f"\n\n{transcript}"
+                    raw = call_llm(get_client(), [{"role": "user", "content": extraction_prompt}]).replace("```json", "").replace("```", "").strip()
+                    try:
+                        update_excel_row(lead_id, json.loads(raw))
+                    except:
+                        update_excel_row(lead_id, {"call_status": "Completed", "conversation_summary": "Auto-processed"})
+                    st.session_state["call_ended"] = True
                     st.rerun()
             else:
-                st.success("📴 Call disconnected — saved to CRM ✅")
-                if "last_result" in st.session_state:
-                    st.json(st.session_state["last_result"])
+                st.success("Call finalized and saved to CRM.")
+
+
+
+
+
